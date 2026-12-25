@@ -16,23 +16,23 @@ import type { Batch, BotState, OrderInput } from './vendor/makefun-bot.ts';
 const LAMPORTS = 1_000_000_000n;
 
 // --- strategy knobs (tuned on the published dev window) -------------------
-const TRADE_LAMPORTS = LAMPORTS / 5n; // 0.20 SOL per momentum entry
+const TRADE_LAMPORTS = (LAMPORTS * 15n) / 100n; // 0.15 SOL per momentum entry
 const TOPUP_LAMPORTS = LAMPORTS / 40n; // 0.025 SOL distinct-mint top-up
 const MIN_BUY_LAMPORTS = LAMPORTS / 33n; // skip entries capped below ~0.03
 const MAX_POSITIONS = 5; // harness cap is 5 open positions
-const MIN_DISTINCT_BUYERS = 8;
-const MIN_FLOW_RATIO = 1.7;
-const MIN_LIFT = 1.10; // price at least +10% over the lookback base
-const MAX_LIFT = 2.60; // ...but not already +160% (chasing tops)
+const MIN_DISTINCT_BUYERS = 10;
+const MIN_FLOW_RATIO = 2.0;
+const MIN_LIFT = 1.15; // price at least +15% over the lookback base
+const MAX_LIFT = 2.20; // ...but not already +120% (chasing tops)
 const LOOKBACK_SLOTS = 180;
 const MIN_REAL_QUOTE = 4; // SOL of real reserve: enough depth to exit
 const MAX_REAL_QUOTE = 85; // SOL: past this the easy multiple is gone
-const TAKE_PROFIT = 1.38;
-const STOP_LOSS = 0.84;
-const TRAIL_ARM = 1.18; // trailing stop arms at +18%
-const TRAIL_DROP = 0.88; // exit if price falls 12% from the peak
-const STALE_SLOTS = 700; // no new peak for this long: leave
-const MAX_HOLD_SLOTS = 2400;
+const TAKE_PROFIT = 1.45;
+const STOP_LOSS = 0.88;
+const TRAIL_ARM = 1.15; // trailing stop arms at +15%
+const TRAIL_DROP = 0.90; // exit if price falls 10% from the peak
+const STALE_SLOTS = 500; // no new peak for this long: leave
+const MAX_HOLD_SLOTS = 1800;
 const CYCLE_SLOTS = 54_000; // one nominal 6h sprint window
 const RELAX_AFTER = 30_000; // late in the cycle, loosen entry filters
 const TOPUP_AFTER = 44_000; // late in the cycle, fill distinct-mint quota
@@ -137,14 +137,17 @@ function observe(batch: Batch): void {
 }
 
 function basePrice(watch: MintWatch, slot: number): number {
-  // Lowest sampled price at least LOOKBACK_SLOTS old, else the oldest sample.
+  // The sampled price closest to LOOKBACK_SLOTS ago: lift is measured
+  // against where the curve actually was then, not its window minimum.
   let base = 0;
+  let bestGap = Infinity;
   for (const point of watch.history) {
-    if (slot - point.slot >= LOOKBACK_SLOTS) {
-      if (base === 0 || point.price < base) base = point.price;
+    const gap = Math.abs(slot - LOOKBACK_SLOTS - point.slot);
+    if (gap < bestGap) {
+      bestGap = gap;
+      base = point.price;
     }
   }
-  if (base === 0 && watch.history.length > 0) base = watch.history[0].price;
   return base;
 }
 
@@ -214,7 +217,7 @@ function entryCandidates(slot: number, cycleElapsed: number): Candidate[] {
       buyers >= (relaxed ? MIN_DISTINCT_BUYERS - 2 : MIN_DISTINCT_BUYERS) &&
       flowRatio >= (relaxed ? MIN_FLOW_RATIO - 0.3 : MIN_FLOW_RATIO) &&
       lift >= MIN_LIFT && lift <= MAX_LIFT &&
-      watch.buyFlow >= (relaxed ? 1.2 : 2.0);
+      watch.buyFlow >= (relaxed ? 1.5 : 3.0);
     if (momentumOk) {
       found.push({ mint, score: flowRatio * buyers * Math.min(lift, 2), topup: false });
       continue;
@@ -237,9 +240,9 @@ function onBatch(state: BotState, batch: Batch): OrderInput[] {
     firstSlot = slot;
     cycleStart = slot;
   }
-  // If the replay runs past one nominal sprint, start a fresh cycle rather
-  // than sitting in cash for the rest of a longer window.
-  if (slot - cycleStart >= CYCLE_SLOTS) cycleStart += CYCLE_SLOTS;
+  // One sprint only: after the flatten point we stay in cash. Re-entering
+  // for a second cycle overtrades badly on the dev window (fees dominate),
+  // so the elapsed clock never resets.
   const cycleElapsed = slot - cycleStart;
   observe(batch);
 

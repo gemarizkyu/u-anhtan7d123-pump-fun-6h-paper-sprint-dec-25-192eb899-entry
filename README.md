@@ -12,18 +12,18 @@ pump.fun bonding-curve replay; no real funds ever move.
 
 - Watch every curve in the replay universe and keep decayed buy/sell flow,
   distinct recent buyers, a sampled price history, and real SOL reserve.
-- Enter only a confirmed move: at least 8 distinct recent buyers, buy flow
-  at least 1.7x sell flow, price up 10% to 160% over its 180-slot base, and
+- Enter only a confirmed move: at least 10 distinct recent buyers, buy flow
+  at least 2.0x sell flow, price up 15% to 120% over its 180-slot base, and
   4 to 85 SOL of real reserve so the exit has depth.
-- Size 0.20 SOL per entry, capped by the harness per-mint buy limit, with at
+- Size 0.15 SOL per entry, capped by the harness per-mint buy limit, with at
   most 5 open positions.
-- Exit on +38% take profit, -16% stop loss, a trailing stop that arms at
-  +18% and triggers on a 12% drop from the peak, 700 stale slots without a
-  new peak, or a 2400-slot maximum hold.
+- Exit on +45% take profit, -12% stop loss, a trailing stop that arms at
+  +15% and triggers on a 10% drop from the peak, 500 stale slots without a
+  new peak, or an 1800-slot maximum hold.
 - Late in the sprint the filters relax slightly, tiny 0.025 SOL top-up
   trades fill the distinct-mint guardrail with buffer, and everything is
-  flattened before the window ends. A longer replay simply starts a new
-  cycle instead of sitting in cash.
+  flattened before the window ends; after that the bot stays in cash
+  rather than overtrading a second cycle into fees.
 
 ## Determinism
 
